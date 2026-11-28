@@ -11,12 +11,12 @@ const SoundSpectrum = (() => {
   const waterLevelsPerDecibel = 255 / 160;
 
   const options = {
-    fft: 2048, multires: true, "multires-bands": 5, smoothing: 0.55, interval: 24, floor: -100,
+    fft: 2048, multires: true, "multires-bands": 5, smoothing: 0, interval: 24, floor: -100,
     history: 120, "show-water": true, "remove-dc": true, log: true, hold: true, "keep-screen-awake": false,
     "peak-count": 2, "peak-floor": -100, "peak-spacing": 24, "frequency-range": "full",
-    "spectrum-fill": true, "spectrum-smoothing": 24, "water-palette": "inferno", "water-floor": 0, "water-ceiling": 0,
+    "spectrum-fill": true, "spectrum-smoothing": 6, "water-palette": "inferno", "water-floor": 0, "water-ceiling": 0,
     "water-contrast": "manual", "water-locked-range": null, "water-grid": true,
-    "spectrum-height": 0, "water-height": 0, "water-quality": "standard", "water-time-scale": 10,
+    "spectrum-height": 0, "water-height": 0, "water-quality": "high", "water-time-scale": 20,
     layout: "side", "portrait-split": 0.5, theme: "system"
   };
   const layoutButtons = Array.from(document.querySelectorAll("[data-layout-choice]"));
