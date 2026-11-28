@@ -1,7 +1,7 @@
 'use strict';
 
 SoundSpectrum.bindControls = function (app, view, audio, charts) {
-  const { $, state, options, invalidate, clamp, persistSettings, layoutButtons, themeButtons, darkPreference, compactLayout, portraitLayout,
+  const { $, state, options, invalidate, clamp, persistSettings, layoutButtons, themeButtons, darkPreference, portraitLayout,
     minimumHeight, maximumHeight, validHeight, validHistory } = app;
   const { resetView } = view;
   const { setupAnalysis, collect, showNotice, stopMicrophone, refreshDevices, useMicrophone, togglePause,
@@ -89,23 +89,34 @@ SoundSpectrum.bindControls = function (app, view, audio, charts) {
   const wakeLockButtons = instrument.querySelectorAll(".wake-lock-button");
   const wakeLockUnavailable = "当前页面无法阻止屏幕休眠，请使用支持此功能的浏览器并通过 HTTPS 打开。";
   const wakeLockFailed = "浏览器未能阻止屏幕休眠。";
-  let keepScreenAwake = false;
   let screenLock = null;
   let requestingScreenLock = false;
 
+  function clearWakeLockNotice() {
+    const message = $("notice").textContent;
+    if (message === wakeLockFailed || message === wakeLockUnavailable) showNotice();
+  }
+
   function updateWakeLockButtons() {
+    const enabled = options["keep-screen-awake"];
+    const active = screenLock && !screenLock.released;
     for (const button of wakeLockButtons) {
-      button.setAttribute("aria-pressed", Boolean(screenLock && !screenLock.released));
+      button.setAttribute("aria-pressed", enabled);
       button.disabled = requestingScreenLock;
+      button.title = active ? "屏幕休眠已阻止" : enabled ? "等待浏览器阻止屏幕休眠" : "阻止屏幕休眠";
     }
   }
 
   async function syncScreenWakeLock() {
-    if (!keepScreenAwake || document.visibilityState !== "visible") {
+    if (!options["keep-screen-awake"] || document.visibilityState !== "visible") {
       const lock = screenLock;
       screenLock = null;
       updateWakeLockButtons();
       if (lock && !lock.released) await lock.release();
+      return;
+    }
+    if (!navigator.wakeLock) {
+      updateWakeLockButtons();
       return;
     }
     if (requestingScreenLock || (screenLock && !screenLock.released)) return;
@@ -114,13 +125,13 @@ SoundSpectrum.bindControls = function (app, view, audio, charts) {
     updateWakeLockButtons();
     try {
       const lock = await navigator.wakeLock.request("screen");
-      if (!keepScreenAwake || document.visibilityState !== "visible") {
+      if (!options["keep-screen-awake"] || document.visibilityState !== "visible") {
         interrupted = true;
         await lock.release();
         return;
       }
       screenLock = lock;
-      if ($("notice").textContent === wakeLockFailed || $("notice").textContent === wakeLockUnavailable) showNotice();
+      clearWakeLockNotice();
       lock.addEventListener("release", () => {
         if (screenLock !== lock) return;
         screenLock = null;
@@ -128,23 +139,25 @@ SoundSpectrum.bindControls = function (app, view, audio, charts) {
       });
     } catch {
       if (document.visibilityState === "visible") {
-        keepScreenAwake = false;
         showNotice(wakeLockFailed);
       }
     } finally {
       requestingScreenLock = false;
       updateWakeLockButtons();
-      if (interrupted && keepScreenAwake && document.visibilityState === "visible") syncScreenWakeLock();
+      if (interrupted && options["keep-screen-awake"] && document.visibilityState === "visible") syncScreenWakeLock();
     }
   }
 
   for (const button of wakeLockButtons) {
     button.addEventListener("click", () => {
-      if (!navigator.wakeLock) {
+      const enabled = !options["keep-screen-awake"];
+      if (enabled && !navigator.wakeLock) {
         showNotice(wakeLockUnavailable);
         return;
       }
-      keepScreenAwake = !screenLock || screenLock.released;
+      options["keep-screen-awake"] = enabled;
+      persistSettings();
+      if (!enabled) clearWakeLockNotice();
       syncScreenWakeLock();
     });
   }
@@ -189,7 +202,7 @@ SoundSpectrum.bindControls = function (app, view, audio, charts) {
     fullscreenButton.setAttribute("aria-pressed", fullscreen);
     fullscreenButton.title = fullscreenLabel;
     $("fullscreen-icon").setAttribute("href", fullscreen ? "#i-exit-fullscreen" : "#i-fullscreen");
-    const fixedStack = viewportCharts || compactLayout.matches || !options["show-water"];
+    const fixedStack = viewportCharts || !options["show-water"];
     const layout = fixedStack ? "stack" : options.layout;
     overview.dataset.layout = layout;
     $("spectrum-height").disabled = viewportCharts;
@@ -225,7 +238,6 @@ SoundSpectrum.bindControls = function (app, view, audio, charts) {
       persistSettings();
     });
   }
-  compactLayout.addEventListener("change", updateLayout);
   portraitLayout.addEventListener("change", updateLayout);
   compactHeaders.addEventListener("change", updateLayout);
 
@@ -294,8 +306,11 @@ SoundSpectrum.bindControls = function (app, view, audio, charts) {
     root.dataset.theme = resolved;
     applyThemeColors(getComputedStyle(root));
     for (const button of themeButtons) button.setAttribute("aria-pressed", button.dataset.themeChoice === options.theme);
-    const selected = themeButtons.find(button => button.dataset.themeChoice === options.theme);
-    $("theme-icon").setAttribute("href", "#i-" + (selected.dataset.icon || options.theme));
+    const currentTheme = resolved === "dark" ? "晚上" : "白天";
+    const mode = options.theme === "system" ? `跟随系统（${currentTheme}）` : currentTheme;
+    $("theme-icon").setAttribute("href", "#i-" + resolved);
+    $("theme-button").setAttribute("aria-label", `切换主题，当前${mode}`);
+    $("theme-button").title = `切换主题 · ${mode}`;
   }
 
   const themePicker = $("theme-picker");
@@ -513,4 +528,5 @@ SoundSpectrum.bindControls = function (app, view, audio, charts) {
   syncSettings();
   updateLayout();
   applyTheme();
+  syncScreenWakeLock();
 };

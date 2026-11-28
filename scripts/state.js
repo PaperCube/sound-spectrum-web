@@ -11,18 +11,17 @@ const SoundSpectrum = (() => {
   const waterLevelsPerDecibel = 255 / 160;
 
   const options = {
-    fft: 2048, multires: true, "multires-bands": 3, smoothing: 0.55, interval: 64, floor: -100,
-    history: 20, "show-water": true, "remove-dc": true, log: true, hold: true,
-    "peak-count": 3, "peak-floor": -100, "peak-spacing": 24, "frequency-range": "full",
+    fft: 2048, multires: true, "multires-bands": 5, smoothing: 0.55, interval: 24, floor: -100,
+    history: 120, "show-water": true, "remove-dc": true, log: true, hold: true, "keep-screen-awake": false,
+    "peak-count": 2, "peak-floor": -100, "peak-spacing": 24, "frequency-range": "full",
     "spectrum-fill": true, "spectrum-smoothing": 24, "water-palette": "inferno", "water-floor": 0, "water-ceiling": 0,
     "water-contrast": "manual", "water-locked-range": null, "water-grid": true,
     "spectrum-height": 0, "water-height": 0, "water-quality": "standard", "water-time-scale": 10,
-    layout: "stack", "portrait-split": 0.5, theme: "system"
+    layout: "side", "portrait-split": 0.5, theme: "system"
   };
   const layoutButtons = Array.from(document.querySelectorAll("[data-layout-choice]"));
   const themeButtons = Array.from(document.querySelectorAll("[data-theme-choice]"));
   const darkPreference = matchMedia("(prefers-color-scheme: dark)");
-  const compactLayout = matchMedia("(max-width: 820px)");
   const portraitLayout = matchMedia("(orientation: portrait)");
   const minimumHeight = Number($("spectrum-height").min);
   const maximumHeight = Number($("spectrum-height").max);
@@ -85,5 +84,5 @@ const SoundSpectrum = (() => {
   }
 
   return { $, clamp, mix, dB, hz, options, state, invalidate, persistSettings, layoutButtons, themeButtons,
-    darkPreference, compactLayout, portraitLayout, minimumHeight, maximumHeight, validHeight, validHistory, waterLevelsPerDecibel };
+    darkPreference, portraitLayout, minimumHeight, maximumHeight, validHeight, validHistory, waterLevelsPerDecibel };
 })();

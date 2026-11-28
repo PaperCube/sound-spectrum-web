@@ -31,16 +31,18 @@ button:disabled { opacity: .5; cursor: default; }
 .top-actions { gap: 10px; }
 .layout-controls { gap: 2px; }
 .top .icon-button { width: 32px; min-height: 32px; padding: 0; }
-.top .icon-button[aria-pressed="true"] { background: var(--surface-selected); }
 .theme-picker { position: relative; }
 .theme-menu { position: absolute; z-index: 3; top: 100%; right: 0; min-width: 138px; padding: 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); box-shadow: 0 4px 18px var(--shadow); }
 .theme-menu button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; border: 0; border-radius: 4px; padding: 6px 8px; background: transparent; color: var(--ink); font-size: 13px; text-align: left; white-space: nowrap; }
-.theme-menu button:hover, .theme-menu button[aria-pressed="true"] { background: var(--surface-hover); }
-.theme-menu button[aria-pressed="true"]::after { content: "✓"; color: var(--accent); }
+.theme-menu button:hover { background: var(--surface-hover); }
+.theme-menu button[aria-pressed="true"] { background: var(--accent); color: var(--button-text); }
+.theme-menu button[aria-pressed="true"]::after { content: "✓"; }
 .settings-launcher { position: fixed; left: max(16px, calc(6px + var(--safe-area-left))); bottom: max(13px, calc(6px + var(--safe-area-bottom))); z-index: 2; box-shadow: 0 2px 9px var(--shadow); }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 10px; background: var(--paper); border: 1px solid var(--control-border); border-radius: 6px; color: var(--ink); font-size: 13px; font-weight: 550; white-space: nowrap; }
 .button:not(:disabled):hover { background: var(--surface-hover); }
 .top .icon-button { border-color: transparent; }
+.button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--button-text); }
+.button[aria-pressed="true"]:not(:disabled):hover { background: var(--accent-strong); }
 .primary { background: var(--accent); color: var(--button-text); border-color: var(--accent); }
 .primary:not(:disabled):hover { background: var(--accent-strong); border-color: var(--accent-strong); }
 .primary[data-active="true"] { background: var(--paper); color: var(--ink); border-color: var(--control-border); }
@@ -62,7 +64,7 @@ main > .metadata { grid-area: metadata; }
 .metadata dt { color: var(--muted); }
 .metadata dd { margin: 0; font: 11px/1.5 var(--mono); }
 .instrument { grid-area: charts; display: grid; gap: 16px; align-items: start; }
-@media (min-width: 821px) { main[data-layout="side"] .instrument { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+main[data-layout="side"] .instrument { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .chart-card { position: relative; border: 1px solid var(--line); border-radius: 8px; min-width: 0; scroll-margin-top: 12px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 13px; min-height: 48px; }
 .panel-head h2 { margin: 0; font-size: 14px; white-space: nowrap; }
@@ -70,7 +72,6 @@ main > .metadata { grid-area: metadata; }
 .plot-title .icon { color: var(--muted); }
 .chart-actions { flex-wrap: wrap; justify-content: end; gap: 5px; }
 .chart-actions .button { min-height: 28px; padding: 0 8px; font-size: 11px; }
-.chart-actions .button[aria-pressed="true"] { border-color: var(--control-border); background: var(--surface-selected); }
 .canvas-wrap { position: relative; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 main[data-input="active"] canvas { -webkit-touch-callout: none; }
@@ -83,7 +84,6 @@ main[data-input="idle"] canvas { touch-action: auto; }
 .water-grid-toggle { display: flex; align-items: center; gap: 5px; min-height: 28px; font-size: 11px; white-space: nowrap; }
 .water-grid-toggle input { margin: 0; accent-color: var(--accent); }
 .water-controls :is(.water-lock-button, .wake-lock-button) { min-height: 28px; font-size: 11px; }
-:is(.water-lock-button, .wake-lock-button)[aria-pressed="true"] { background: var(--surface-selected); }
 :is(.water-controls, .chart-actions) select { min-height: 28px; max-width: 100%; padding: 0 3px; border: 1px solid var(--control-border); border-radius: 5px; background: var(--paper); color: var(--ink); font-size: 11px; }
 .panel-head .chart-menu-toggle { display: none; }
 .panel-head.chart-head-compact { position: absolute; inset: var(--chart-action-top) var(--chart-action-right) auto auto; z-index: 2; min-height: 0; padding: 0; }
@@ -186,7 +186,7 @@ dialog::backdrop { background: var(--backdrop); }
 .settings fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
 .settings legend { padding: 0 0 5px; font-size: 13px; font-weight: 700; }
 .settings label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 47%); align-items: center; gap: 10px; min-height: 40px; color: var(--muted); font-size: 13px; }
-.settings select, .settings input[type="number"] { width: 100%; min-width: 0; min-height: 32px; padding: 4px 6px; border: 1px solid var(--control-border); border-radius: 5px; background: var(--paper); color: var(--ink); }
+.settings select, .settings input[type="number"] { width: 100%; min-width: 0; min-height: 32px; padding: 4px 6px; border: 1px solid var(--control-border); border-radius: 5px; background: var(--paper); color: var(--ink); font-size: 16px; }
 .settings input { accent-color: var(--accent); }
 .settings input[type="range"] { width: 100%; margin: 0; }
 .settings .check { display: flex; align-items: center; gap: 7px; min-height: 30px; }
@@ -301,6 +301,5 @@ dialog::backdrop { background: var(--backdrop); }
   width: var(--chart-action-size);
   height: var(--chart-action-size);
   min-height: 0;
-  background: var(--paper);
 }
 .charts-fullscreen #fullscreen-button:focus-visible { outline-offset: -2px; }
