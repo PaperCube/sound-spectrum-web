@@ -65,6 +65,7 @@ const SoundSpectrum = (() => {
     inputDevice: "",
     history: [],
     waterHistoryOffset: 0,
+    waterVisibleDuration: 0,
     cursor: null,
     hover: null,
     range: [0, 1],
@@ -79,10 +80,18 @@ const SoundSpectrum = (() => {
     state.waterDirty = true;
   }
 
+  function pruneHistory() {
+    const cutoff = state.latest - Math.max(options.history, state.waterVisibleDuration) * 1000;
+    let expired = 0;
+    while (expired < state.history.length && state.history[expired].time < cutoff) expired++;
+    if (expired) state.history.splice(0, expired);
+    return cutoff;
+  }
+
   function persistSettings() {
     try { localStorage.setItem("sound-spectrum-settings", JSON.stringify(options)); } catch { /* Optional persistence. */ }
   }
 
-  return { $, clamp, mix, dB, hz, options, state, invalidate, persistSettings, layoutButtons, themeButtons,
+  return { $, clamp, mix, dB, hz, options, state, invalidate, pruneHistory, persistSettings, layoutButtons, themeButtons,
     darkPreference, portraitLayout, minimumHeight, maximumHeight, validHeight, validHistory, waterLevelsPerDecibel };
 })();

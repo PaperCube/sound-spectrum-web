@@ -1,13 +1,14 @@
 'use strict';
 
 SoundSpectrum.createAudio = function (app, view) {
-  const { $, state, options, clamp, hz, invalidate, mix, waterLevelsPerDecibel } = app;
+  const { $, state, options, clamp, hz, invalidate, mix, pruneHistory, waterLevelsPerDecibel } = app;
   const { frequencyAt, resetView } = view;
   const spectrum = $("spectrum");
   const waterfall = $("waterfall");
   let pausedAt = null;
   let totalPausedTime = 0;
   let pauseRevision = 0;
+  let backgroundTimer;
   const multiresUnavailable = "当前浏览器无法启动逐级降采样，已使用标准（单 FFT）。";
   const calibrationMs = 3000;
   const minNoiseGain = 10 ** (-12 / 10);
@@ -22,9 +23,37 @@ SoundSpectrum.createAudio = function (app, view) {
   let noiseGainDb = null;
   let lastFilteredAt = null;
 
+  function inputRunning(record) {
+    return record.context.state === "running" && record.track.readyState === "live" && !record.track.muted;
+  }
+
+  function syncBackgroundCapture() {
+    clearTimeout(backgroundTimer);
+    const record = state.session;
+    if (!record) return;
+    const interval = document.hidden && !state.paused && inputRunning(record) ? options.interval : 0;
+    if (record.clock) {
+      record.clock.port.postMessage({interval});
+    } else if (interval) {
+      backgroundTimer = setTimeout(() => {
+        if (state.session === record && document.hidden && !state.paused) collect();
+        syncBackgroundCapture();
+      }, interval);
+    }
+  }
+
+  function closeCaptureClock(record) {
+    if (record.clock && record.clock !== record.multires?.node) {
+      record.clock.port.close();
+      record.clock.disconnect();
+    }
+    record.clock = null;
+  }
+
   function setupAnalysis() {
     const record = state.session;
     const {context, source, highpass, mute} = record;
+    closeCaptureClock(record);
     record.multires?.close();
     record.multires = null;
     record.analyser?.disconnect();
@@ -37,7 +66,7 @@ SoundSpectrum.createAudio = function (app, view) {
     const size = options.fft;
     const firstBin = options["remove-dc"] ? 1 : 0;
     let bands = [{rate: state.sampleRate, first: firstBin, end: size / 2}];
-    if (options.multires && record.multiresReady) {
+    if (options.multires && record.workletReady && window.Worker && !record.multiresFailed) {
       const count = options["multires-bands"];
       // Splice at 40% of the lower sampling rate, inside the filter passband.
       // Align each boundary to a bin shared by both rates.
@@ -50,7 +79,7 @@ SoundSpectrum.createAudio = function (app, view) {
       try {
         const branch = SoundSpectrum.createMultires(context, size, plan, () => {
           if (state.session !== record || record.multires !== branch) return;
-          record.multiresReady = false;
+          record.multiresFailed = true;
           setupAnalysis();
           if (state.paused) collect();
         });
@@ -61,7 +90,7 @@ SoundSpectrum.createAudio = function (app, view) {
       } catch {
         record.multires?.close();
         record.multires = null;
-        record.multiresReady = false;
+        record.multiresFailed = true;
       }
     }
     if (!record.multires) {
@@ -72,6 +101,30 @@ SoundSpectrum.createAudio = function (app, view) {
       analyser.connect(mute);
       record.analyser = analyser;
       record.data = new Float32Array(analyser.frequencyBinCount);
+    }
+    if (record.multires) {
+      record.clock = record.multires.node;
+    } else if (record.workletReady) {
+      try {
+        const clock = SoundSpectrum.createCaptureNode(context);
+        input.connect(clock);
+        clock.connect(mute);
+        record.clock = clock;
+        clock.onprocessorerror = () => {
+          if (state.session !== record || record.clock !== clock) return;
+          input.disconnect(clock);
+          closeCaptureClock(record);
+          syncBackgroundCapture();
+        };
+      } catch { /* Background capture can fall back to browser timers. */ }
+    }
+    if (record.clock) {
+      const clock = record.clock;
+      clock.port.onmessage = () => {
+        if (state.session !== record || record.clock !== clock) return;
+        clock.port.postMessage({ack: true});
+        if (document.hidden && !state.paused) collect();
+      };
     }
     if (options.multires && !record.multires) showNotice(multiresUnavailable);
     else if ($("notice").textContent === multiresUnavailable) showNotice();
@@ -96,6 +149,7 @@ SoundSpectrum.createAudio = function (app, view) {
     $("resolution").parentElement.title = bands.map(({rate, first, end}) =>
       `${hz(first * rate / size)}–${hz(end * rate / size)} · 采样率 ${hz(rate)} · 间隔 ${+(rate / size).toPrecision(4)} Hz · 窗口 ${+(size / rate).toPrecision(3)} s`
     ).join("\n");
+    syncBackgroundCapture();
     invalidate();
   }
 
@@ -151,14 +205,16 @@ SoundSpectrum.createAudio = function (app, view) {
   }
 
   function collect() {
-    const {multires, analyser, data} = state.session;
+    const record = state.session;
+    if (!record || !inputRunning(record)) return;
+    const {multires, analyser, data} = record;
     const capturedAt = pausedAt ?? performance.now();
     // Start calibration from the first fresh FFT window without carrying over earlier smoothed levels.
     const firstNoiseFrame = noiseCalibration && !noiseCalibration.frames && capturedAt >= noiseCalibration.start;
     if (multires) {
       const revision = pauseRevision;
       multires.read(firstNoiseFrame ? 0 : options.smoothing, spectrum => {
-        if (state.session?.multires !== multires || revision !== pauseRevision) return;
+        if (state.session?.multires !== multires || revision !== pauseRevision || !inputRunning(record)) return;
         rawSpectrum = spectrum;
         storeSpectrum(capturedAt);
       });
@@ -281,6 +337,7 @@ SoundSpectrum.createAudio = function (app, view) {
     const time = capturedAt - totalPausedTime;
     state.history.push({ time, levels });
     state.latest = time;
+    pruneHistory();
     invalidate();
   }
 
@@ -295,7 +352,8 @@ SoundSpectrum.createAudio = function (app, view) {
     const active = Boolean(state.session);
     $("overview").dataset.input = active ? "active" : "idle";
     $("status").dataset.state = state.paused ? "paused" : active ? "mic" : "idle";
-    $("status").textContent = state.pending ? "正在连接麦克风" : state.paused ? "已冻结" : active ? "麦克风已启用" : "麦克风未启用";
+    $("status").textContent = state.pending ? "正在连接麦克风" : state.paused ? "已冻结"
+      : !active ? "麦克风未启用" : inputRunning(state.session) ? "麦克风已启用" : "麦克风采集暂时中断";
     $("spectrum-empty").hidden = active;
     $("water-empty").hidden = active;
     $("water-history").hidden = !active;
@@ -316,6 +374,7 @@ SoundSpectrum.createAudio = function (app, view) {
   }
 
   function stopSession(record) {
+    closeCaptureClock(record);
     record.multires?.close();
     record.stream.getTracks().forEach(track => track.stop());
     record.context.close().catch(() => {});
@@ -324,6 +383,7 @@ SoundSpectrum.createAudio = function (app, view) {
   function stopMicrophone() {
     const previous = state.session;
     state.session = null;
+    syncBackgroundCapture();
     stopSession(previous);
     state.sampleRate = null;
     state.frequencies = new Float32Array(0);
@@ -370,7 +430,7 @@ SoundSpectrum.createAudio = function (app, view) {
         channelCount: {ideal: 1}, echoCancellation: false, noiseSuppression: false, autoGainControl: false
       }});
       await ready;
-      const multiresReady = await SoundSpectrum.prepareMultires(context);
+      const workletReady = await SoundSpectrum.prepareCapture(context);
       const track = stream.getAudioTracks()[0];
       if (!track || track.readyState === "ended") throw new DOMException("Audio input unavailable", "NotReadableError");
       const source = context.createMediaStreamSource(stream);
@@ -383,7 +443,7 @@ SoundSpectrum.createAudio = function (app, view) {
       mute.gain.value = 0;
       mute.connect(context.destination);
       const previous = state.session;
-      const record = {context, stream, source, highpass, mute, multiresReady};
+      const record = {context, stream, track, source, highpass, mute, workletReady};
       state.session = record;
       state.inputDevice = device;
       state.sampleRate = context.sampleRate;
@@ -393,6 +453,18 @@ SoundSpectrum.createAudio = function (app, view) {
       setupAnalysis();
       resetView();
       if (previous) stopSession(previous);
+      const inputStateChanged = () => {
+        if (state.session !== record) return;
+        if (!inputRunning(record)) {
+          pauseRevision++;
+          noiseCalibration = null;
+        }
+        syncBackgroundCapture();
+        refreshStatus();
+      };
+      context.addEventListener("statechange", inputStateChanged);
+      track.addEventListener("mute", inputStateChanged);
+      track.addEventListener("unmute", inputStateChanged);
       track.addEventListener("ended", () => {
         if (state.session !== record) return;
         stopMicrophone();
@@ -430,9 +502,19 @@ SoundSpectrum.createAudio = function (app, view) {
       noiseCalibration = null;
     }
     state.paused = !state.paused;
+    syncBackgroundCapture();
     refreshStatus();
   }
 
-  return { setupAnalysis, indexAt, visiblePeaks, collect, showNotice, refreshStatus, stopMicrophone, refreshDevices,
+  document.addEventListener("visibilitychange", () => {
+    state.nextFrame = -Infinity;
+    syncBackgroundCapture();
+    const context = state.session?.context;
+    if (!document.hidden && context && (context.state === "suspended" || context.state === "interrupted")) {
+      context.resume().catch(() => {});
+    }
+  });
+
+  return { setupAnalysis, indexAt, visiblePeaks, collect, syncBackgroundCapture, showNotice, refreshStatus, stopMicrophone, refreshDevices,
     useMicrophone, togglePause, calibrateNoise, setNoiseFilter };
 };

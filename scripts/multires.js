@@ -10,18 +10,39 @@
         super();
         this.block = new Float32Array(512);
         this.written = 0;
-        this.port.onmessage = event => { this.sink = event.data; };
+        this.tickFrames = 0;
+        this.nextTick = 0;
+        this.tickPending = false;
+        this.port.onmessage = ({data}) => {
+          if (data.sink) this.sink = data.sink;
+          if (data.interval !== undefined) {
+            this.tickFrames = data.interval * sampleRate / 1000;
+            this.nextTick = currentFrame;
+          }
+          if (data.ack) this.tickPending = false;
+        };
       }
 
       process(inputs) {
         const channel = inputs[0][0];
-        if (!channel || !this.sink) return true;
-        for (let index = 0; index < channel.length; index++) {
-          this.block[this.written++] = channel[index];
-          if (this.written === this.block.length) {
-            this.sink.postMessage(this.block, [this.block.buffer]);
-            this.block = new Float32Array(512);
-            this.written = 0;
+        if (!channel) return true;
+        if (this.sink) {
+          for (let index = 0; index < channel.length; index++) {
+            this.block[this.written++] = channel[index];
+            if (this.written === this.block.length) {
+              this.sink.postMessage(this.block, [this.block.buffer]);
+              this.block = new Float32Array(512);
+              this.written = 0;
+            }
+          }
+        }
+        const end = currentFrame + channel.length;
+        if (this.tickFrames && end >= this.nextTick) {
+          this.nextTick = end + this.tickFrames - (end - this.nextTick) % this.tickFrames;
+          // Keep at most one queued wakeup when the browser suspends the page's main thread.
+          if (!this.tickPending) {
+            this.tickPending = true;
+            this.port.postMessage(null);
           }
         }
         return true;
@@ -140,8 +161,8 @@
     };
   }
 
-  SoundSpectrum.prepareMultires = async function (context) {
-    if (!context.audioWorklet || !window.Worker) return false;
+  SoundSpectrum.prepareCapture = async function (context) {
+    if (!context.audioWorklet) return false;
     try {
       // Chromium rejects blob: worklet modules from file: pages.
       await context.audioWorklet.addModule(`data:text/javascript,${encodeURIComponent(`(${captureProcessor})();`)}`);
@@ -151,8 +172,10 @@
     }
   };
 
+  SoundSpectrum.createCaptureNode = context => new AudioWorkletNode(context, "spectrum-capture", {channelCount: 1, channelCountMode: "explicit"});
+
   SoundSpectrum.createMultires = function (context, fftSize, bands, onError) {
-    const node = new AudioWorkletNode(context, "spectrum-capture", {channelCount: 1, channelCountMode: "explicit"});
+    const node = SoundSpectrum.createCaptureNode(context);
     const url = scriptURL(spectrumWorker);
     let worker;
     let receive = null;
@@ -160,7 +183,7 @@
       worker = new Worker(url);
       const channel = new MessageChannel();
       worker.postMessage({port: channel.port2, fftSize, bands}, [channel.port2]);
-      node.port.postMessage(channel.port1, [channel.port1]);
+      node.port.postMessage({sink: channel.port1}, [channel.port1]);
     } catch (error) {
       worker?.terminate();
       node.port.close();

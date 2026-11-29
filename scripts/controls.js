@@ -4,7 +4,7 @@ SoundSpectrum.bindControls = function (app, view, audio, charts) {
   const { $, state, options, invalidate, clamp, persistSettings, layoutButtons, themeButtons, darkPreference, portraitLayout,
     minimumHeight, maximumHeight, validHeight, validHistory } = app;
   const { resetView } = view;
-  const { setupAnalysis, collect, showNotice, stopMicrophone, refreshDevices, useMicrophone, togglePause,
+  const { setupAnalysis, collect, syncBackgroundCapture, showNotice, stopMicrophone, refreshDevices, useMicrophone, togglePause,
     calibrateNoise, setNoiseFilter } = audio;
   const { waterFloor, waterScale, updateWaterRamp, applyThemeColors } = charts;
   const root = document.documentElement;
@@ -435,7 +435,10 @@ SoundSpectrum.bindControls = function (app, view, audio, charts) {
       options[key] = typeof options[key] === "number" ? Number(input.value)
         : typeof options[key] === "string" ? input.value
         : input.type === "checkbox" ? input.checked : input.value === "true";
-      if (key === "interval") state.nextFrame = -Infinity;
+      if (key === "interval") {
+        state.nextFrame = -Infinity;
+        syncBackgroundCapture();
+      }
       if (key === "water-ceiling") options[key] = clamp(options[key], waterFloor() + 1, 0);
       if (key === "frequency-range" || key === "log") resetView();
       if (key === "hold" && options.hold) state.held = state.current.slice();

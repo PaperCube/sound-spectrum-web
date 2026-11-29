@@ -1,7 +1,7 @@
 'use strict';
 
 SoundSpectrum.createCharts = function (app, view, audio) {
-  const { $, state, options, clamp, mix, dB, hz, invalidate, waterLevelsPerDecibel } = app;
+  const { $, state, options, clamp, mix, dB, hz, invalidate, pruneHistory, waterLevelsPerDecibel } = app;
   const { positionOf, frequencyAt, plotPosition } = view;
   const { indexAt, visiblePeaks } = audio;
 
@@ -478,8 +478,8 @@ SoundSpectrum.createCharts = function (app, view, audio) {
     const c = waterContext;
     const plot = options["show-water"] ? dimensions(waterfall, c) : null;
     const duration = plot ? plot.h / options["water-time-scale"] : 0;
-    const cutoff = state.latest - Math.max(options.history, duration) * 1000;
-    while (state.history.length && state.history[0].time < cutoff) state.history.shift();
+    state.waterVisibleDuration = duration;
+    const cutoff = pruneHistory();
     if (!plot) return;
     syncWaterHistory(duration);
     const scale = updateWaterRamp();

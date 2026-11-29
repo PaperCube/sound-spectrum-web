@@ -17,13 +17,14 @@
   });
 
   function animate(now) {
+    requestAnimationFrame(animate);
+    if (document.hidden) return;
     if (state.session && !state.paused && now >= state.nextFrame) {
       const delay = now - state.nextFrame;
       state.nextFrame = now + options.interval - (Number.isFinite(delay) ? delay % options.interval : 0);
       audio.collect();
     }
     charts.render();
-    requestAnimationFrame(animate);
   }
 
   audio.refreshStatus();
